@@ -228,6 +228,7 @@ describe("Rechte der Rollen", () => {
       "/",
       "/einstellungen",
       "/buchungen/neu",
+      "/buchungen/entwuerfe",
       "/rechnungen/neu",
       "/rechnungen/wiederkehrend",
       "/rechnungen/freigeben",

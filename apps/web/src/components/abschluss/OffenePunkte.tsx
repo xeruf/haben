@@ -12,7 +12,7 @@ interface PunkteDaten {
   /** Letzter Tag des Wirtschaftsjahres (JJJJ-MM-TT) */
   stichtag: string;
   kapitalgesellschaft: boolean;
-  issues: readonly (Punkt & { text: string; laufend?: true | undefined })[];
+  issues: readonly (Punkt & { text: string; laufend?: true | undefined; entwuerfe?: true | undefined })[];
   afaBuchen: AbschlussAfaStand | null;
 }
 
@@ -44,6 +44,12 @@ export function OffenePunkte({ data }: { data: PunkteDaten }) {
               <li key={i.text}>
                 {sperrend.has(i) ? "Vor dem Abschluss: " : ""}
                 {i.text}
+                {i.entwuerfe && (
+                  <>
+                    {" "}
+                    <Link to="/buchungen/entwuerfe">Zu den Entwürfen</Link>
+                  </>
+                )}
               </li>
             ))}
           </ul>

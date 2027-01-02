@@ -75,6 +75,7 @@ import { Route as AppBankVerbindungenRouteImport } from './routes/_app/bank_.ver
 import { Route as AppBelegeIndexRouteImport } from './routes/_app/belege/index'
 import { Route as AppBelegeIdRouteImport } from './routes/_app/belege/$id'
 import { Route as AppBuchungenIndexRouteImport } from './routes/_app/buchungen/index'
+import { Route as AppBuchungenEntwuerfeRouteImport } from './routes/_app/buchungen/entwuerfe'
 import { Route as AppBuchungenNeuRouteImport } from './routes/_app/buchungen/neu'
 import { Route as AppDarlehenIdRouteImport } from './routes/_app/darlehen_.$id'
 import { Route as AppDauerbelegeIndexRouteImport } from './routes/_app/dauerbelege/index'
@@ -533,6 +534,11 @@ const AppBelegeIdRoute = AppBelegeIdRouteImport.update({
 const AppBuchungenIndexRoute = AppBuchungenIndexRouteImport.update({
   id: '/buchungen/',
   path: '/buchungen/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBuchungenEntwuerfeRoute = AppBuchungenEntwuerfeRouteImport.update({
+  id: '/buchungen/entwuerfe',
+  path: '/buchungen/entwuerfe',
   getParentRoute: () => AppRoute,
 } as any)
 const AppBuchungenNeuRoute = AppBuchungenNeuRouteImport.update({
@@ -1231,6 +1237,7 @@ export interface FileRoutesByFullPath {
   '/bank/auszuege': typeof AppBankAuszuegeRoute
   '/bank/verbindungen': typeof AppBankVerbindungenRoute
   '/belege/$id': typeof AppBelegeIdRoute
+  '/buchungen/entwuerfe': typeof AppBuchungenEntwuerfeRoute
   '/buchungen/neu': typeof AppBuchungenNeuRoute
   '/darlehen/$id': typeof AppDarlehenIdRoute
   '/dauerbelege/$id': typeof AppDauerbelegeIdRoute
@@ -1419,6 +1426,7 @@ export interface FileRoutesByTo {
   '/bank/auszuege': typeof AppBankAuszuegeRoute
   '/bank/verbindungen': typeof AppBankVerbindungenRoute
   '/belege/$id': typeof AppBelegeIdRoute
+  '/buchungen/entwuerfe': typeof AppBuchungenEntwuerfeRoute
   '/buchungen/neu': typeof AppBuchungenNeuRoute
   '/darlehen/$id': typeof AppDarlehenIdRoute
   '/dauerbelege/$id': typeof AppDauerbelegeIdRoute
@@ -1609,6 +1617,7 @@ export interface FileRoutesById {
   '/_app/bank_/auszuege': typeof AppBankAuszuegeRoute
   '/_app/bank_/verbindungen': typeof AppBankVerbindungenRoute
   '/_app/belege/$id': typeof AppBelegeIdRoute
+  '/_app/buchungen/entwuerfe': typeof AppBuchungenEntwuerfeRoute
   '/_app/buchungen/neu': typeof AppBuchungenNeuRoute
   '/_app/darlehen_/$id': typeof AppDarlehenIdRoute
   '/_app/dauerbelege/$id': typeof AppDauerbelegeIdRoute
@@ -1799,6 +1808,7 @@ export interface FileRouteTypes {
     | '/bank/auszuege'
     | '/bank/verbindungen'
     | '/belege/$id'
+    | '/buchungen/entwuerfe'
     | '/buchungen/neu'
     | '/darlehen/$id'
     | '/dauerbelege/$id'
@@ -1987,6 +1997,7 @@ export interface FileRouteTypes {
     | '/bank/auszuege'
     | '/bank/verbindungen'
     | '/belege/$id'
+    | '/buchungen/entwuerfe'
     | '/buchungen/neu'
     | '/darlehen/$id'
     | '/dauerbelege/$id'
@@ -2176,6 +2187,7 @@ export interface FileRouteTypes {
     | '/_app/bank_/auszuege'
     | '/_app/bank_/verbindungen'
     | '/_app/belege/$id'
+    | '/_app/buchungen/entwuerfe'
     | '/_app/buchungen/neu'
     | '/_app/darlehen_/$id'
     | '/_app/dauerbelege/$id'
@@ -2867,6 +2879,13 @@ declare module '@tanstack/react-router' {
       path: '/buchungen'
       fullPath: '/buchungen/'
       preLoaderRoute: typeof AppBuchungenIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/buchungen/entwuerfe': {
+      id: '/_app/buchungen/entwuerfe'
+      path: '/buchungen/entwuerfe'
+      fullPath: '/buchungen/entwuerfe'
+      preLoaderRoute: typeof AppBuchungenEntwuerfeRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/buchungen/neu': {
@@ -3755,6 +3774,7 @@ interface AppRouteChildren {
   AppBankAuszuegeRoute: typeof AppBankAuszuegeRoute
   AppBankVerbindungenRoute: typeof AppBankVerbindungenRoute
   AppBelegeIdRoute: typeof AppBelegeIdRoute
+  AppBuchungenEntwuerfeRoute: typeof AppBuchungenEntwuerfeRoute
   AppBuchungenNeuRoute: typeof AppBuchungenNeuRoute
   AppDarlehenIdRoute: typeof AppDarlehenIdRoute
   AppDauerbelegeIdRoute: typeof AppDauerbelegeIdRoute
@@ -3849,6 +3869,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppBankAuszuegeRoute: AppBankAuszuegeRoute,
   AppBankVerbindungenRoute: AppBankVerbindungenRoute,
   AppBelegeIdRoute: AppBelegeIdRoute,
+  AppBuchungenEntwuerfeRoute: AppBuchungenEntwuerfeRoute,
   AppBuchungenNeuRoute: AppBuchungenNeuRoute,
   AppDarlehenIdRoute: AppDarlehenIdRoute,
   AppDauerbelegeIdRoute: AppDauerbelegeIdRoute,

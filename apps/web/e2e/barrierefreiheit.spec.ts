@@ -79,6 +79,7 @@ const PAGES = [
   "/auswertungen/bwa?zeitraum=jahr&leer=1",
   "/buchungen",
   "/buchungen/neu",
+  "/buchungen/entwuerfe",
   `/abschluss/${YEAR - 1}`,
   "/ausschuettungen",
   `/lohn/bescheinigung/${YEAR}`,

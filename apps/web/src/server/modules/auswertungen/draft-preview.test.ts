@@ -19,6 +19,7 @@ describe.skipIf(!testDatabaseUrl)("Vorschau der Entwürfe (Postgres)", () => {
   let auswertungen: typeof import("./index.ts");
   let umsatzsteuer: typeof import("../umsatzsteuer/index.ts");
   let jahresabschluss: typeof import("../jahresabschluss/index.ts");
+  let jahreserklaerung: typeof import("../jahreserklaerung/index.ts");
   const actor = "test-user";
   const today = "2026-10-04";
 
@@ -28,6 +29,7 @@ describe.skipIf(!testDatabaseUrl)("Vorschau der Entwürfe (Postgres)", () => {
     auswertungen = await import("./index.ts");
     umsatzsteuer = await import("../umsatzsteuer/index.ts");
     jahresabschluss = await import("../jahresabschluss/index.ts");
+    jahreserklaerung = await import("../jahreserklaerung/index.ts");
   }, 60_000);
   afterAll(async () => {
     await sql?.end();
@@ -128,5 +130,17 @@ describe.skipIf(!testDatabaseUrl)("Vorschau der Entwürfe (Postgres)", () => {
       { tone: "hinweis", text: "Ein Entwurf unter Buchungen mit Datum in 2025 ist noch nicht gebucht.", entwuerfe: true },
     ]);
     await jahresabschluss.closeYear(actor, 2025, today);
+  });
+
+  it("vor der EÜR sind Entwürfe mit Datum im Jahr ein Hinweis, im Bilanzjahr nur beim Jahresabschluss", async () => {
+    const hinweise = async () => (await jahreserklaerung.annualOverview(2025, today)).euer.issues.filter((i) => i.link === "/buchungen/entwuerfe");
+    for (const [rechtsform, anzahl] of [
+      ["einzelunternehmen", 1],
+      ["gmbh", 0],
+    ] as const) {
+      await firma("SKR03", "ist", rechtsform);
+      await buchhaltung.saveDraft(actor, { kind: "umbuchung", ...buchung("2025-12-31", "Porto", "4910", "1890", 100) });
+      expect(await hinweise()).toHaveLength(anzahl);
+    }
   });
 });

@@ -78,6 +78,10 @@ function betragFehler(text: string, field: "debit" | "credit"): string | null {
   return null;
 }
 
+/** Felder mit einem Betrag, der sich nicht lesen lässt: das Einzige, was auch einen Entwurf aufhält (#4681) */
+export const unlesbareBetraege = (rows: readonly Row[]): string[] =>
+  rows.flatMap((r) => (["debit", "credit"] as const).filter((side) => betragFehler(r[side], side) !== null).map((side) => zellenSchluessel(r.key, side)));
+
 /** Fehler eines Felds: ein Betrag mit amountError, sonst die erste Meldung der Prüfung für dieses Feld */
 function zellenFehler(row: Row, index: number, field: ManualField, findings: readonly ManualFinding[]): string | null {
   if (field === "debit" || field === "credit") {

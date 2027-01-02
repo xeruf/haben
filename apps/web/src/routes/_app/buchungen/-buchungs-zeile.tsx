@@ -45,10 +45,10 @@ export function typedProposalAccounts(current: readonly Row[], neu: readonly Row
   return [...new Set(current.filter((r) => !r.vorschlag && bank.has(r.account)).map((r) => r.account))];
 }
 
-/** Zeilen des Formulars mit fortlaufenden Schlüsseln: ändern, anhängen, entfernen, Vorschlag übernehmen */
-export function useZeilen() {
-  const [rows, setRows] = useState<Row[]>([emptyRow(1), emptyRow(2)]);
-  const [nextKey, setNextKey] = useState(3);
+/** Zeilen des Formulars mit fortlaufenden Schlüsseln ab 1: ändern, anhängen, entfernen, Vorschlag übernehmen */
+export function useZeilen(anfang: Row[] = [emptyRow(1), emptyRow(2)]) {
+  const [rows, setRows] = useState<Row[]>(anfang);
+  const [nextKey, setNextKey] = useState(anfang.length + 1);
   return {
     rows,
     update: (key: number, patch: Partial<Row>) => setRows((current) => current.map((r) => (r.key === key ? { ...r, ...patch } : r))),

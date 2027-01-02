@@ -13,7 +13,7 @@ export interface Issue {
   /** fehler: nicht sendbar; hinweis: sendbar, aber prüfen */
   tone: "fehler" | "hinweis";
   text: string;
-  link?: "/einstellungen" | "/anlagen" | "/umsatzsteuer" | "/bank" | "/pauschalen";
+  link?: "/einstellungen" | "/anlagen" | "/umsatzsteuer" | "/bank" | "/pauschalen" | "/buchungen/entwuerfe";
   /** Bereich der Einstellungen für den Link; am Handy zeigt /einstellungen ohne Bereich nur die Liste */
   bereich?: "firma" | "persoenlich" | "konten";
   /** Feld der Firmendaten, in das der Link springt */

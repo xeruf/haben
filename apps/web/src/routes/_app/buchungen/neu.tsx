@@ -13,14 +13,15 @@ import {
   type ManualLine,
 } from "@haben/core";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
 import { useId, useState, type FormEvent } from "react";
+import { z } from "zod/mini";
 import { DatevEroeffnung } from "../../../components/DatevEroeffnung.tsx";
 import { SevdeskEroeffnung } from "../../../components/SevdeskEroeffnung.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { useAction } from "../../../lib/use-action.ts";
 import { useSubmitCheck } from "../../../lib/use-submit-check.ts";
-import { createManualEntryFn, getManualEntryForm } from "../../../server/functions/journal.ts";
+import { getDraftFn } from "../../../server/functions/drafts.ts";
+import { getManualEntryForm } from "../../../server/functions/journal.ts";
 import styles from "../../../styles/auswertungen.css?url";
 import erfassenStyles from "../../../styles/buchung-erfassen.css?url";
 import { Field } from "../../../components/Field.tsx";
@@ -29,12 +30,19 @@ import { buchungsdatumFehler, buchungsjahr, eroeffnungstag, journalMonat } from 
 import { ArtDerBuchung, Buchungshinweise } from "./-buchungs-hinweise.tsx";
 import { gewaehlteKennungen, offeneKostenstellen } from "./-buchungs-kostenstellen.tsx";
 import { BuchungsZeile, SCHLUESSEL_NAME, sevdeskEroeffnungZeilen, useZeilen, type Zeilen } from "./-buchungs-zeile.tsx";
-import { buchungsFehler, buchungsMeldungen, zellenSchluessel } from "./-buchungs-pruefung.ts";
+import { buchungsFehler, buchungsMeldungen, unlesbareBetraege, zellenSchluessel } from "./-buchungs-pruefung.ts";
+import { type Draft, entwurfZeilen, useEntwurf, zeilenAusEntwurf } from "./-entwurf.ts";
 import { DatumFeld } from "../../../components/DatumFeld.tsx";
 import { AddButton } from "../../../components/AddButton.tsx";
 
 export const Route = createFileRoute("/_app/buchungen/neu")({
-  loader: () => getManualEntryForm(),
+  /** `entwurf`: der geöffnete Entwurf (#4681) */
+  validateSearch: z.object({ entwurf: z.optional(z.uuid()) }),
+  loaderDeps: ({ search }) => ({ entwurf: search.entwurf }),
+  loader: async ({ deps }) => {
+    const [form, draft] = await Promise.all([getManualEntryForm(), deps.entwurf ? getDraftFn({ data: { id: deps.entwurf } }) : null]);
+    return { form, draft };
+  },
   head: () => ({ meta: [{ title: tabTitel("Buchung erfassen") }], links: [styles, erfassenStyles].map((href) => ({ rel: "stylesheet", href })) }),
   component: ManualEntryPage,
 });
@@ -43,18 +51,18 @@ export const Route = createFileRoute("/_app/buchungen/neu")({
 const amountOf = (text: string) => (text.trim() === "" ? 0 : (parseEuro(text) ?? Number.NaN));
 
 function ManualEntryPage() {
-  const data = Route.useLoaderData();
+  const { form, draft } = Route.useLoaderData();
   return (
     <>
       <div className="page-head">
         <div>
           <div className="eyebrow">
-            <Link to="/buchungen">Buchungen</Link> › Manuell
+            <Link to="/buchungen">Buchungen</Link> › {draft ? <Link to="/buchungen/entwuerfe">Entwürfe</Link> : "Manuell"}
           </div>
-          <h1>Buchung erfassen</h1>
+          <h1>{draft ? "Entwurf bearbeiten" : "Buchung erfassen"}</h1>
         </div>
       </div>
-      <ManualEntryForm data={data} />
+      <ManualEntryForm key={draft ? `${draft.id}-${draft.version}` : "neu"} data={form} draft={draft} />
     </>
   );
 }
@@ -81,8 +89,8 @@ function takeOverBankBalances(eroeffnung: Data["sevdeskEroeffnung"], uebernehmen
 }
 
 /** GbR (#2540): Eine Buchung auf ein Privatkonto gehört zu Einlagen oder Entnahmen eines Gesellschafters */
-function useGesellschafter(data: Data, lines: readonly ManualLine[]) {
-  const [partnerNumber, setPartnerNumber] = useState<number | undefined>(undefined);
+function useGesellschafter(data: Data, lines: readonly ManualLine[], anfang: number | undefined) {
+  const [partnerNumber, setPartnerNumber] = useState(anfang);
   const noetig = data.gbrPartners !== null && lines.some((l) => privatSeite(data.kontenrahmen, l.account) !== null);
   return {
     partners: noetig ? data.gbrPartners : null,
@@ -211,14 +219,14 @@ function NochNichtBuchbar({ id, texte, fehler }: { id: string; texte: string[]; 
   );
 }
 
-function ManualEntryForm({ data }: { data: Data }) {
+function ManualEntryForm({ data, draft }: { data: Data; draft: Draft | null }) {
   const navigate = useNavigate();
-  const create = useServerFn(createManualEntryFn);
+  const { speichern, buchen } = useEntwurf(draft);
   const { busy, notice, run } = useAction();
-  const [kind, setKind] = useState<ManualKind>("umbuchung");
-  const [date, setDate] = useState(data.today);
-  const [description, setDescription] = useState("");
-  const { rows, update, addRow, entfernen, uebernehmen } = useZeilen();
+  const [kind, setKind] = useState<ManualKind>(draft?.kind ?? "umbuchung");
+  const [date, setDate] = useState(draft ? (draft.date ?? "") : data.today);
+  const [description, setDescription] = useState(draft?.description ?? "");
+  const { rows, update, addRow, entfernen, uebernehmen } = useZeilen(draft ? zeilenAusEntwurf(draft.lines, data.accounts) : undefined);
 
   const gmbh = isKapitalgesellschaft(data.rechtsform);
   const bilanz = gewinnermittlungImJahr(data, buchungsjahr(date, data.wirtschaftsjahrBeginn)) === "bilanz";
@@ -232,7 +240,7 @@ function ManualEntryForm({ data }: { data: Data }) {
     ...gewaehlteKennungen(r, data.kostenstellen),
   }));
   const mitSchluessel = lines.some((l) => l.taxCode);
-  const gesellschafter = useGesellschafter(data, lines);
+  const gesellschafter = useGesellschafter(data, lines, draft?.partnerNumber ?? undefined);
   const findings = buchungsMeldungen(rows, lines, data, kind, date);
   const { zellen, buchung } = buchungsFehler(rows, findings);
   const sum = (side: "debit" | "credit") => lines.reduce((s, l) => s + (Number.isFinite(l[side]) ? l[side] : 0), 0);
@@ -242,13 +250,14 @@ function ManualEntryForm({ data }: { data: Data }) {
   // Liste zeigt das Konto der ersten Zeile und bekommt den Fokus
   const buchungsFehlerId = useId();
   // Schlüssel der Zellen je Zeile (`<key>.<feld>`), daher string
-  const { form, error, check } = useSubmitCheck<string>({
+  const fehler: Record<string, string | null> = {
     date: buchungsdatumFehler(date, data.today, kind, data.wirtschaftsjahrBeginn),
     description: description.trim().length < 3 ? "Trag einen Buchungstext mit mindestens 3 Zeichen ein." : null,
     ...zellen,
     buchung: buchung.length > 0 ? buchung.join(" ") : null,
     partnerNumber: gesellschafter.fehler,
-  });
+  };
+  const { form, error, check } = useSubmitCheck<string>(fehler);
   const buchungFehlt = Boolean(error("buchung"));
   // Vor dem ersten „Buchen“ sagt die Liste schon beim Tippen, was noch fehlt, auch an den Zeilen; danach stehen die Fehler
   // der Zeilen an ihren Feldern, und die Liste nennt nur noch, was die ganze Buchung betrifft
@@ -269,8 +278,24 @@ function ManualEntryForm({ data }: { data: Data }) {
     if (!check()) return;
     setVersucht(false);
     void run(async () => {
-      await create({ data: { kind, date, description, lines: eingabeZeilen(lines, rows), partnerNumber: gesellschafter.partnerNumber } });
+      await buchen({ kind, date, description, lines: eingabeZeilen(lines, rows), partnerNumber: gesellschafter.partnerNumber });
       await navigate({ to: "/buchungen", search: journalMonat(date) });
+    });
+  }
+
+  /** Ein Entwurf darf unvollständig sein; nur ein unlesbarer Betrag hält auf, er ginge sonst verloren */
+  function alsEntwurf() {
+    const unlesbar = unlesbareBetraege(rows);
+    if (!check(Object.keys(fehler).filter((key) => !unlesbar.includes(key)))) return;
+    void run(async () => {
+      await speichern({
+        kind,
+        date: date || null,
+        description,
+        lines: entwurfZeilen(eingabeZeilen(lines, rows), rows),
+        partnerNumber: gesellschafter.partnerNumber,
+      });
+      await navigate({ to: "/buchungen/entwuerfe" });
     });
   }
 
@@ -328,6 +353,9 @@ function ManualEntryForm({ data }: { data: Data }) {
           />
         )}
         <div className="actions">
+          <button type="button" className="btn" disabled={busy} onClick={alsEntwurf}>
+            Als Entwurf speichern
+          </button>
           <button type="submit" className="btn btn-primary" disabled={busy}>
             Buchen
           </button>

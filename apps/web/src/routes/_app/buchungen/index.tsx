@@ -6,6 +6,8 @@ import { JOURNAL_SOURCE, type JournalSource } from "../../../lib/journal-herkunf
 import { JahrAuswahl, MonatAuswahl, Zeitraumwahl } from "../../../components/Zeitraumwahl.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { useAction } from "../../../lib/use-action.ts";
+import { entwuerfeText } from "../../../lib/entwuerfe.ts";
+import { getDraftCount } from "../../../server/functions/drafts.ts";
 import { getJournal } from "../../../server/functions/journal.ts";
 import styles from "../../../styles/auswertungen.css?url";
 import { ERSTES_JAHR, LETZTES_JAHR, naheJahre } from "../../../lib/jahre.ts";
@@ -26,10 +28,11 @@ export const Route = createFileRoute("/_app/buchungen/")({
     suche: z.optional(textInAdresse(z.string())),
   }),
   loaderDeps: ({ search }) => ({ jahr: search.jahr, monat: search.monat }),
-  loader: ({ deps }) => {
+  loader: async ({ deps, context }) => {
     const now = currentMonth();
     const period = { year: deps.jahr ?? now.year, month: deps.monat ?? now.month };
-    return getJournal({ data: period }).then((entries) => ({ period, entries }));
+    const [entries, entwuerfe] = await Promise.all([getJournal({ data: period }), context.user.role === "inhaber" ? getDraftCount() : 0]);
+    return { period, entries, entwuerfe };
   },
   head: () => ({ meta: [{ title: tabTitel("Buchungen") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: JournalPage,
@@ -56,7 +59,7 @@ function JournalLeer({ inhaber }: { inhaber: boolean }) {
 }
 
 function JournalPage() {
-  const { period, entries } = Route.useLoaderData();
+  const { period, entries, entwuerfe } = Route.useLoaderData();
   const { user } = Route.useRouteContext();
   const inhaber = user.role === "inhaber";
   const { notice, ...aktion } = useAction();
@@ -91,6 +94,11 @@ function JournalPage() {
             <MonatAuswahl monat={period.month} onWahl={(monat) => gehe(period.year, monat)} />
             <JahrAuswahl jahr={period.year} jahre={naheJahre(period.year)} onWahl={(jahr) => gehe(jahr, period.month)} />
           </Zeitraumwahl>
+          {entwuerfe > 0 && (
+            <Link to="/buchungen/entwuerfe" className="btn">
+              {entwuerfeText(entwuerfe)}
+            </Link>
+          )}
           {inhaber && (
             <Link to="/buchungen/neu" className="btn btn-primary">
               Buchung erfassen

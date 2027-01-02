@@ -1,12 +1,13 @@
 import { einzelBilanzgewinn } from "./bilanzgewinn.ts";
 import { abgabeNichtErsetzt } from "./abgabe-stand.ts";
 import { kleinunternehmerAbzuege } from "./euer-ku.ts";
-import { isEinzelunternehmen, gewinnermittlungImJahr, schuldetSelbst, ustErklaerungGeschuldet } from "@haben/core";
+import { isEinzelunternehmen, gewinnermittlungImJahr, kalenderjahrZeitraum, schuldetSelbst, ustErklaerungGeschuldet } from "@haben/core";
 import { euerTotals, euerUstUmgliedern, type ElsterClient, type ElsterResult, type EuerFigures } from "@haben/elster";
 import { and, desc, eq } from "drizzle-orm";
 import type { Betrieb } from "../kostenstellen/index.ts";
 import {
   afaBuchenStand,
+  countDrafts,
   iabEuerWerte,
   jahrespauschaleBetrag,
   listAssets,
@@ -16,6 +17,7 @@ import {
 } from "../buchhaltung/index.ts";
 import { kleinunternehmerForYear, missingAnnualFields, loadCompany, versteuerungForYear, type CompanyField } from "../stammdaten/index.ts";
 import { db, schema } from "../../db/index.ts";
+import { entwuerfeHinweis } from "../../../lib/entwuerfe.ts";
 import {
   betriebeZumFesthalten,
   euerAbgegebeneJahre,
@@ -96,6 +98,12 @@ export async function euerYear(year: number, betrieb?: string): Promise<EuerYear
 
 // ------------------------------------------------------------------ Übersicht und Übermittlung
 
+/** Offene Entwürfe manueller Buchungen (#4681) mit Datum im Jahr */
+async function draftIssues(year: number): Promise<Issue[]> {
+  const text = entwuerfeHinweis(await countDrafts(db, kalenderjahrZeitraum(year)), year);
+  return text ? [{ tone: "hinweis", text, link: "/buchungen/entwuerfe" }] : [];
+}
+
 export async function annualOverview(year: number, today: string) {
   const company = await loadCompany();
   const [ust, history, mischungen] = await Promise.all([ustYear(year), submissions(year), sammelpostenMischungImJahr(year)]);
@@ -168,6 +176,8 @@ export async function annualOverview(year: number, today: string) {
         ...betriebeAusIssues,
         ...euerIssues(euer, { vermerkt: euerVermerk !== null }),
         ...sammelpostenHinweise(mischungen, year),
+        // Im Bilanzjahr nennt sie der Jahresabschluss
+        ...(bilanz ? [] : await draftIssues(year)),
         ...abweichungHinweis("euer", euerZeilen, euerVermerk),
       ],
       sent: euerStand.sent,

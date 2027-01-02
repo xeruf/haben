@@ -62,6 +62,7 @@ async function routes(page: Page): Promise<[string, string | null][]> {
     ["csv-import", "/csv-import?art=kontakte"],
     ["buchungen", `/buchungen?jahr=${YEAR}&monat=${month}`],
     ["buchung-erfassen", "/buchungen/neu"],
+    ["buchungsentwuerfe", "/buchungen/entwuerfe"],
     ["jahresabschluss", `/abschluss/${YEAR - 1}`],
     ["ausschuettungen", "/ausschuettungen"],
     ["lohnsteuerbescheinigung", `/lohn/bescheinigung/${YEAR}`],
