@@ -2,6 +2,7 @@ import { formatEuro } from "@haben/core";
 import type { ReactNode } from "react";
 import { SaldoBetrag } from "../../../components/Ledger.tsx";
 import { entwuerfeText } from "../../../lib/entwuerfe.ts";
+import { formatDate } from "../../../lib/format.ts";
 import type { Overview } from "./entwuerfe.tsx";
 
 type Effect = NonNullable<Overview["effect"]>;
@@ -49,7 +50,7 @@ export function Wirkung({ effect, offen }: { effect: Effect; offen: number }) {
             <ChangeRow key={y.label} label={<strong>Ergebnis {y.label}</strong>} change={y.result} format={euro} />
           ))}
           {effect.vat.map((v) => (
-            <ChangeRow key={v.label} label={<strong>Umsatzsteuer {v.label}</strong>} change={v} format={euro} />
+            <ChangeRow key={v.label} label={<VatLabel {...v} />} change={v} format={euro} />
           ))}
           {effect.years.flatMap((y) =>
             y.accounts.map((a) => (
@@ -69,6 +70,20 @@ export function Wirkung({ effect, offen }: { effect: Effect; offen: number }) {
         </tbody>
       </table>
     </section>
+  );
+}
+
+function VatLabel({ label, due, overdue }: Effect["vat"][number]) {
+  return (
+    <>
+      <strong>Umsatzsteuer {label}</strong>
+      {due && (
+        <div className="small muted">
+          fällig am {formatDate(due)}
+          {overdue && " · überfällig"}
+        </div>
+      )}
+    </>
   );
 }
 

@@ -28,7 +28,7 @@ Bist du noch nicht sicher oder soll jemand darüberschauen, klickst du **Als Ent
 
 Alle Entwürfe stehen unter **Buchungen › Entwürfe**, sichtbar für alle Inhaber, aber nicht für die Steuerberatung. Ein Klick auf den Buchungstext öffnet einen.
 
-- **Wirkung:** Darunter steht, was alle buchbaren Entwürfe zusammen an Ergebnis, Umsatzsteuer und Kontosalden ändern.
+- **Wirkung:** Darunter steht, was alle buchbaren Entwürfe zusammen an Ergebnis, Umsatzsteuer und Kontosalden ändern. Bei der Umsatzsteuer steht dabei, wann die Voranmeldung fällig ist.
 - **Alle buchen** bucht alle zusammen oder keinen. Geht einer nicht, nennt Haben ihn und den Grund. Es gelten dieselben Regeln wie bei jeder manuellen Buchung.
 - **Auswertungen, Voranmeldung und Exporte** kennen Entwürfe nicht. Sind für ein Jahr noch welche offen, steht das vor dem Jahresabschluss bzw. der Jahreserklärung als Hinweis.
 

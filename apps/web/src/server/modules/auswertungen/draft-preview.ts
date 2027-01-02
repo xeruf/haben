@@ -2,6 +2,7 @@ import {
   abschluss,
   type Cents,
   computeUstva,
+  dueDate,
   euerAusZeilen,
   euerErgebnis,
   type EuerLineKey,
@@ -11,22 +12,25 @@ import {
   istUstVerrechnung,
   JOURNAL_KENNZAHLEN,
   kennzahlenAusJournal,
+  lastMonthOfPeriod,
   type Kontenrahmen,
   leereEuerAusJournal,
   monthOfDate,
+  parsePeriodKey,
   periodKey,
   periodLabel,
   type PostingLine,
   resolveOwnAccount,
   type VatPeriod,
   wirtschaftsjahrZu,
+  zeitraumZaehlt,
 } from "@haben/core";
 import { jahrText } from "../../../lib/jahre.ts";
 import { db, type Tx } from "../../db/index.ts";
 import { accountName, type DraftPlan, ledgerRangeDerFirma, planDrafts, saldenliste } from "../buchhaltung/index.ts";
 import { loadOwnAccountParents } from "../eigene-konten/index.ts";
-import { type Company, kleinunternehmerHistory, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
-import { computeVatFigures, kz39For, loadFrequencies } from "../umsatzsteuer/index.ts";
+import { type Company, kleinunternehmerForMonth, kleinunternehmerHistory, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
+import { computeVatFigures, dauerfristFor, kz39For, loadFrequencies, voranmeldungenAb } from "../umsatzsteuer/index.ts";
 import { zwischenkontoAlsVorsteuer } from "./euer-journal-buchungen.ts";
 import { euerForYear } from "./reports.ts";
 
@@ -44,8 +48,8 @@ export interface Change {
 export interface DraftEffect {
   kontenrahmen: Kontenrahmen;
   years: { label: string; result: Change; accounts: ({ account: string; name: string } & Change)[] }[];
-  /** Zahllast je Voranmeldungszeitraum, nur wo sie sich ändert */
-  vat: ({ label: string } & Change)[];
+  /** Zahllast je Voranmeldungszeitraum, nur wo sie sich ändert; `due` null, wenn ihn die Fristen nicht zählen */
+  vat: ({ label: string; due: string | null; overdue: boolean } & Change)[];
 }
 
 type Booking = Extract<DraftPlan, { problem: null }>;
@@ -60,7 +64,11 @@ export function draftOverview(today: string): Promise<{ drafts: (DraftPlan["draf
       return {
         drafts: plans.map(({ draft, problem }) => ({ ...draft, problem })),
         effect: first
-          ? { kontenrahmen: first.books.kontenrahmen, years: await yearEffects(tx, first.books, bookings), vat: await vatEffects(tx, first.books, bookings) }
+          ? {
+              kontenrahmen: first.books.kontenrahmen,
+              years: await yearEffects(tx, first.books, bookings),
+              vat: await vatEffects(tx, first.books, bookings, today),
+            }
           : null,
       };
     },
@@ -129,7 +137,15 @@ async function euerResult(tx: Tx, year: number, bookings: Booking[]): Promise<Ch
   return { before, after: before + euerErgebnis(year, summen, { einnahmen: [], ausgaben: [] }, leereEuerAusJournal()).gewinn };
 }
 
-async function vatEffects(tx: Tx, books: Company, bookings: Booking[]): Promise<DraftEffect["vat"]> {
+/** Abgabefrist wie auf der Seite Fristen (finanzamt/fristen-arten.ts); der Entwurf selbst kann dort der erste Buchungsmonat werden */
+async function filingDue(tx: Tx, books: Company, period: VatPeriod, frequencies: Awaited<ReturnType<typeof loadFrequencies>>): Promise<string | null> {
+  const last = lastMonthOfPeriod(period);
+  const start = parsePeriodKey(voranmeldungenAb(books, periodKey(last)))!;
+  if (!zeitraumZaehlt(frequencies, start, period, await kleinunternehmerForMonth(last.year, last.month, tx))) return null;
+  return dueDate(period, books.bundesland, await dauerfristFor(period, tx));
+}
+
+async function vatEffects(tx: Tx, books: Company, bookings: Booking[], today: string): Promise<DraftEffect["vat"]> {
   const frequencies = await loadFrequencies(tx);
   const periods = new Map<string, { period: VatPeriod; lines: PostingLine[][] }>();
   for (const b of bookings) {
@@ -145,7 +161,9 @@ async function vatEffects(tx: Tx, books: Company, bookings: Booking[]): Promise<
     const neu = kennzahlenAusJournal(books.kontenrahmen, figures.versteuerung, lines);
     const danach = { ...figures, ...Object.fromEntries(JOURNAL_KENNZAHLEN.map((kz) => [kz, figures[kz] + neu[kz]])) };
     const change = { before: computeUstva(figures).kz83, after: computeUstva(danach).kz83 };
-    if (change.before !== change.after) effects.push({ label: periodLabel(period), ...change });
+    if (change.before === change.after) continue;
+    const due = await filingDue(tx, books, period, frequencies);
+    effects.push({ label: periodLabel(period), due, overdue: due !== null && due < today, ...change });
   }
   return effects;
 }

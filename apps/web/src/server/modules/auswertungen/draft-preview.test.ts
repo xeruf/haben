@@ -36,7 +36,7 @@ describe.skipIf(!testDatabaseUrl)("Vorschau der Entwürfe (Postgres)", () => {
   });
 
   async function firma(kontenrahmen: "SKR03" | "SKR04", versteuerung: "ist" | "soll", rechtsform: "einzelunternehmen" | "gmbh") {
-    await leeren(sql)`truncate booking_drafts, vat_returns, vat_frequencies, journal_lines, journal_entries, company cascade`;
+    await leeren(sql)`truncate booking_drafts, vat_extensions, vat_returns, vat_frequencies, journal_lines, journal_entries, company cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, kontenrahmen, versteuerung, rechtsform, datev_berater_nr, datev_mandant_nr)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'BY',
               ${kontenrahmen}, ${versteuerung}, ${rechtsform}, 1001, 1)`;
@@ -100,12 +100,36 @@ describe.skipIf(!testDatabaseUrl)("Vorschau der Entwürfe (Postgres)", () => {
           const geaendert = nachher.salden.filter(([konto, saldo]) => vor.get(konto) !== saldo);
           expect(jahr.accounts.map((a) => [a.account, a.before, a.after])).toEqual(geaendert.map(([konto, saldo]) => [konto, vor.get(konto) ?? 0, saldo]));
           const vat = Object.fromEntries(effect!.vat.map((v) => [v.label, [v.before, v.after]]));
+          // Ohne Dauerfristverlängerung: 10. des Folgemonats, auf einen Werktag verschoben
+          expect(effect!.vat.find((v) => v.label === "September 2026")).toMatchObject({ due: "2026-10-12", overdue: false });
           expect(vat).toEqual({
             "September 2026": [vorher.september, nachher.september],
             ...(bilanz ? {} : { "August 2026": [vorher.august, nachher.august] }),
           });
           expect(nachher.datev).toBeGreaterThan(vorher.datev);
         }, 60_000);
+
+  it("die Umsatzsteuer trägt die Abgabefrist wie die Seite Fristen: überfällig erst danach, mit Dauerfristverlängerung später", async () => {
+    await firma("SKR03", "ist", "einzelunternehmen");
+    for (const date of ["2026-07-10", "2026-08-10"])
+      await buchhaltung.saveDraft(actor, { kind: "umbuchung", ...buchung(date, "Leistung privat genutzt", "1800", "8400", 11_900, "USt19") });
+    const fristen = async () => (await auswertungen.draftOverview("2026-09-11")).effect!.vat.map((v) => [v.label, v.due, v.overdue]);
+    expect(await fristen()).toEqual([
+      ["Juli 2026", "2026-08-10", true],
+      ["August 2026", "2026-09-10", true],
+    ]);
+    await sql`insert into vat_extensions (year, active) values (2026, true)`;
+    expect(await fristen()).toEqual([
+      ["Juli 2026", "2026-09-10", true],
+      ["August 2026", "2026-10-12", false],
+    ]);
+    // Was vor Haben anderswo gemeldet wurde, hat hier keine Frist
+    await sql`update company set erste_voranmeldung = '2026-08'`;
+    expect(await fristen()).toEqual([
+      ["Juli 2026", null, false],
+      ["August 2026", "2026-10-12", false],
+    ]);
+  });
 
   it("ohne buchbaren Entwurf gibt es keine Wirkung", async () => {
     await firma("SKR03", "ist", "einzelunternehmen");
