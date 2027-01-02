@@ -8,6 +8,7 @@ import {
   type Cents,
   type KontenblattZeile,
   type Kontenrahmen,
+  type PostingLine,
   type SaldenZeile,
   addDays,
   wirtschaftsjahrZu,
@@ -82,6 +83,23 @@ export async function datumGesperrt(
 }
 
 /**
+ * Die Zeilen, wie sie ins Journal kommen. Ohne Betrag fallen sie weg, außer sie tragen eine Bemessungsgrundlage (Anteil ohne
+ * Steuer bei Ist, #542). Konten nach dem Buchungsjahr (#2043, docs/adr/kontenrahmen-ausgaben.md): Die Module kontieren mit den
+ * Konten der neuesten DATEV-Ausgabe, ins Journal kommen die, die im Buchungsjahr galten, dem Wirtschaftsjahr des
+ * DATEV-Stapels. Eine Gegenbuchung im Jahr ihrer Ursprungsbuchung spiegelt deren Konten; sie übergibt dafür die Zeilen, wie
+ * sie im Journal stehen, nicht neu gerechnete.
+ */
+export function journalZeilen(books: Books, posting: Posting, ursprungsdatum?: string): PostingLine[] {
+  const jahr = (date: string) => wirtschaftsjahrZu(date, wirtschaftsjahrEinstellung(books)).jahr;
+  return zeilenFuersJournal(books.kontenrahmen, {
+    jahr: jahr(posting.date),
+    herkunft: posting.sourceType,
+    ursprungsjahr: ursprungsdatum ? jahr(ursprungsdatum) : null,
+    zeilen: posting.lines,
+  }).filter((line) => line.debit !== 0 || line.credit !== 0 || (line.basis ?? 0) !== 0);
+}
+
+/**
  * Bucht und schreibt fest: Buchung anlegen, Zeilen anlegen, sperren. Beim Sperren prüft die Datenbank Soll = Haben und
  * setzt das Siegel (drizzle/0058, 0063); eine Buchung, die bis zum Commit nicht gesperrt ist, lehnt sie ab (0065).
  *
@@ -124,19 +142,7 @@ export async function post(tx: Tx, books: Books, posting: Posting): Promise<stri
   // oder Buchung, die eine andere Transaktion inzwischen festgeschrieben hat
   const hindernis = await datumGesperrt(tx, books, posting.date, gegenbuchung);
   if (hindernis) throw new LedgerError(hindernis);
-  // Zeilen ohne Betrag fallen weg, außer sie tragen eine Bemessungsgrundlage (Anteil ohne Steuer bei Ist, #542)
-  // Konten nach dem Buchungsjahr (#2043, docs/adr/kontenrahmen-ausgaben.md): Die Module kontieren mit den Konten der
-  // neuesten DATEV-Ausgabe, ins Journal kommen die, die im Buchungsjahr galten. Eine Gegenbuchung im Jahr ihrer
-  // Ursprungsbuchung spiegelt deren Konten; sie übergibt dafür die Zeilen, wie sie im Journal stehen, nicht neu gerechnete.
-  // Buchungsjahr ist das Wirtschaftsjahr des DATEV-Stapels (docs/adr/kontenrahmen-ausgaben.md)
-  const einstellung = wirtschaftsjahrEinstellung(books);
-  const kontiert = zeilenFuersJournal(books.kontenrahmen, {
-    jahr: wirtschaftsjahrZu(posting.date, einstellung).jahr,
-    herkunft: posting.sourceType,
-    ursprungsjahr: ursprung ? wirtschaftsjahrZu(ursprung.date, einstellung).jahr : null,
-    zeilen: posting.lines,
-  });
-  const lines = kontiert.filter((line) => line.debit !== 0 || line.credit !== 0 || (line.basis ?? 0) !== 0);
+  const lines = journalZeilen(books, posting, ursprung?.date);
   if (lines.length > 0) await tx.insert(schema.journalLines).values(lines.map((line) => ({ entryId: entry!.id, ...line })));
   await tx.update(schema.journalEntries).set({ lockedAt: new Date() }).where(eq(schema.journalEntries.id, entry!.id));
   return entry!.id;

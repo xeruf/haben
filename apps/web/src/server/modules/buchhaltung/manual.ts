@@ -23,12 +23,19 @@ import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { loadOwnAccountParents } from "../eigene-konten/index.ts";
 import { prepareCostCenterCodes } from "../kostenstellen/index.ts";
-import { gbrPartnerNumberSchema, gbrPartnerWahl, gbrPrivatZeilen, kleinunternehmerHistory, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
+import {
+  type Company,
+  gbrPartnerNumberSchema,
+  gbrPartnerWahl,
+  gbrPrivatZeilen,
+  kleinunternehmerHistory,
+  wirtschaftsjahrEinstellung,
+} from "../stammdaten/index.ts";
 import { formatDate } from "../../../lib/format.ts";
 import { today } from "../../today.ts";
 import { activeOpenings, firstEntryBefore, lockOpenings, openingDependents } from "./eroeffnung.ts";
 import { periodReported } from "./gemeldet.ts";
-import { openBooks, post } from "./ledger.ts";
+import { openBooks, post, type Posting } from "./ledger.ts";
 
 /*
  * Manuelle Buchungen (Umbuchungen) für GmbH und UG, auch im Einzelunternehmen und mit Steuerschlüssel (freie Buchungen, docs/adr/journal-als-quelle.md, Entscheidung 4). Sie haben keine eigene Tabelle: Die Buchung im Journal ist schon
@@ -40,35 +47,33 @@ export class ManualEntryError extends UserError {}
 
 const cents = inCents(z.number().int().min(0).max(100_000_000_00));
 
+export const manualLineSchema = z.object({
+  account: z.string().trim(),
+  debit: cents,
+  credit: cents,
+  /** Steuerschlüssel einer freien Buchung; der Betrag der Zeile ist dann brutto */
+  taxCode: z
+    .enum(Object.keys(FREIE_STEUERSCHLUESSEL) as [FreierSteuerschluessel, ...FreierSteuerschluessel[]])
+    .nullable()
+    .default(null),
+  /** Kostenstellen der Zeile (#4521), freiwillig */
+  kost1Id: z.uuid().nullish(),
+  kost2Id: z.uuid().nullish(),
+});
+
 export const manualEntrySchema = z.object({
   /** Umbuchung oder Eröffnungsbuchung (Saldenvortrag aus der bisherigen Buchhaltung), siehe ManualKind in @haben/core */
   kind: z.enum(["umbuchung", "eroeffnung"]).default("umbuchung"),
   date: z.iso.date(),
   /** Buchungstext; bei einer Umbuchung ohne fremden Beleg ist er der Eigenbeleg */
   description: z.string().trim().min(3, "Buchungstext fehlt").max(300),
-  lines: z
-    .array(
-      z.object({
-        account: z.string().trim(),
-        debit: cents,
-        credit: cents,
-        /** Steuerschlüssel einer freien Buchung; der Betrag der Zeile ist dann brutto */
-        taxCode: z
-          .enum(Object.keys(FREIE_STEUERSCHLUESSEL) as [FreierSteuerschluessel, ...FreierSteuerschluessel[]])
-          .nullable()
-          .default(null),
-        /** Kostenstellen der Zeile (#4521), freiwillig */
-        kost1Id: z.uuid().nullish(),
-        kost2Id: z.uuid().nullish(),
-      }),
-    )
-    .min(2)
-    .max(MANUAL_MAX_LINES),
+  lines: z.array(manualLineSchema).min(2).max(MANUAL_MAX_LINES),
   /** GbR: Gesellschafter einer Buchung auf ein Privatkonto (#2540); ohne steht sie in der Feststellung unter „ohne Zuordnung“ */
   partnerNumber: gbrPartnerNumberSchema.optional(),
 });
 
 export type ManualEntryInput = z.input<typeof manualEntrySchema>;
+export type ManualEntry = z.output<typeof manualEntrySchema>;
 
 /** Ob eine Kreditkarte auf die Kreditkartenabrechnung bucht (#2615); dann führt „Bank“ das Konto */
 export async function karteAufAbrechnung(q: Db | Tx = db): Promise<boolean> {
@@ -81,44 +86,54 @@ export async function karteAufAbrechnung(q: Db | Tx = db): Promise<boolean> {
 }
 
 /**
- * Bucht eine manuelle Buchung. Eine freie Buchung (Einzelunternehmen oder mit Steuerschlüssel) liegt nicht in einem
- * gemeldeten Zeitraum.
+ * Prüft eine manuelle Buchung und rechnet ihre Zeilen. Eine freie Buchung (Einzelunternehmen oder mit Steuerschlüssel) liegt
+ * nicht in einem gemeldeten Zeitraum. `sperren: false` liest nur, für die Vorschau der Entwürfe.
  */
-export async function createManualEntry(actor: string, input: ManualEntryInput, today: string): Promise<string> {
-  const parsed = manualEntrySchema.parse(input);
-  if (parsed.date > today) throw new ManualEntryError("Das Datum liegt in der Zukunft.");
-  return withActor(actor, async (tx) => {
-    const books = await openBooks(tx);
-    const gewinnermittlung = gewinnermittlungImJahr(books, wirtschaftsjahrZu(parsed.date, wirtschaftsjahrEinstellung(books)).jahr);
-    const bilanz = gewinnermittlung === "bilanz";
-    if (!bilanz && parsed.kind === "eroeffnung") {
-      throw new ManualEntryError("Eröffnungsbuchungen setzen Bilanzierung im Buchungsjahr voraus; bei der EÜR werden keine Bestände vorgetragen.");
-    }
-    const eigene = await loadOwnAccountParents(books.kontenrahmen, tx);
-    const karte = await karteAufAbrechnung(tx);
-    const kennungen = await prepareCostCenterCodes(tx, parsed.lines);
-    const eingabe = parsed.lines.map((l) => ({ ...l, ...kennungen(l) }));
-    const issues = manualPostingIssues(eingabe, books.kontenrahmen, books.rechtsform, parsed.kind, gewinnermittlung, karte, eigene);
-    if (parsed.kind === "eroeffnung") issues.push(...(await openingIssues(tx, parsed.date, books.wirtschaftsjahrBeginn)));
-    const mitSchluessel = eingabe.some((l) => l.taxCode);
-    if (!bilanz || mitSchluessel) {
-      const kleinunternehmer = (await kleinunternehmerHistory(tx))(parsed.date);
-      issues.push(
-        ...freieBuchungIssues(eingabe, { kontenrahmen: books.kontenrahmen, rechtsform: books.rechtsform, gewinnermittlung, kleinunternehmer, eigene }),
-      );
-      if (await periodReported(tx, parsed.date)) issues.push("Der Zeitraum des Datums ist schon gemeldet; die Buchung gehört in den laufenden Zeitraum");
-    }
-    if (issues.length > 0) throw new ManualEntryError(`${issues.join(". ")}.`);
-    const lines = mitSchluessel ? freieBuchungPosting(eingabe, books.kontenrahmen) : manualPosting(eingabe);
-    return post(tx, books, {
-      date: parsed.date,
-      description: parsed.description,
-      sourceType: parsed.kind === "eroeffnung" ? "eroeffnung" : "manuell",
+export async function prepareManualEntry(tx: Tx, entry: ManualEntry, today: string, sperren = true): Promise<{ books: Company; posting: Posting }> {
+  if (entry.date > today) throw new ManualEntryError("Das Datum liegt in der Zukunft.");
+  const books = await openBooks(tx);
+  const gewinnermittlung = gewinnermittlungImJahr(books, wirtschaftsjahrZu(entry.date, wirtschaftsjahrEinstellung(books)).jahr);
+  const bilanz = gewinnermittlung === "bilanz";
+  if (!bilanz && entry.kind === "eroeffnung") {
+    throw new ManualEntryError("Eröffnungsbuchungen setzen Bilanzierung im Buchungsjahr voraus; bei der EÜR werden keine Bestände vorgetragen.");
+  }
+  const eigene = await loadOwnAccountParents(books.kontenrahmen, tx);
+  const karte = await karteAufAbrechnung(tx);
+  const kennungen = await prepareCostCenterCodes(tx, entry.lines, sperren);
+  const eingabe = entry.lines.map((l) => ({ ...l, ...kennungen(l) }));
+  const issues = manualPostingIssues(eingabe, books.kontenrahmen, books.rechtsform, entry.kind, gewinnermittlung, karte, eigene);
+  if (entry.kind === "eroeffnung") issues.push(...(await openingIssues(tx, entry.date, books.wirtschaftsjahrBeginn)));
+  const mitSchluessel = eingabe.some((l) => l.taxCode);
+  if (!bilanz || mitSchluessel) {
+    const kleinunternehmer = (await kleinunternehmerHistory(tx))(entry.date);
+    issues.push(...freieBuchungIssues(eingabe, { kontenrahmen: books.kontenrahmen, rechtsform: books.rechtsform, gewinnermittlung, kleinunternehmer, eigene }));
+    if (await periodReported(tx, entry.date)) issues.push("Der Zeitraum des Datums ist schon gemeldet; die Buchung gehört in den laufenden Zeitraum");
+  }
+  if (issues.length > 0) throw new ManualEntryError(`${issues.join(". ")}.`);
+  const lines = mitSchluessel ? freieBuchungPosting(eingabe, books.kontenrahmen) : manualPosting(eingabe);
+  return {
+    books,
+    posting: {
+      date: entry.date,
+      description: entry.description,
+      sourceType: entry.kind === "eroeffnung" ? "eroeffnung" : "manuell",
       sourceId: crypto.randomUUID(),
-      gbrPartnerNumber: await gbrPartnerWahl(tx, gbrPrivatZeilen(books, lines), parsed.partnerNumber),
+      gbrPartnerNumber: await gbrPartnerWahl(tx, gbrPrivatZeilen(books, lines), entry.partnerNumber),
       lines,
-    });
-  });
+    },
+  };
+}
+
+/** Prüft und bucht eine manuelle Buchung in der Transaktion des Aufrufers */
+export async function bookManualEntry(tx: Tx, entry: ManualEntry, today: string): Promise<string> {
+  const { books, posting } = await prepareManualEntry(tx, entry, today);
+  return post(tx, books, posting);
+}
+
+/** Bucht eine manuelle Buchung */
+export async function createManualEntry(actor: string, input: ManualEntryInput, today: string): Promise<string> {
+  const entry = manualEntrySchema.parse(input);
+  return withActor(actor, (tx) => bookManualEntry(tx, entry, today));
 }
 
 /**
