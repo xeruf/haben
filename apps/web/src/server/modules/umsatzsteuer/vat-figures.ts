@@ -1,4 +1,5 @@
 import {
+  addDays,
   lastMonthOfPeriod,
   periodRange,
   type Cents,
@@ -8,6 +9,8 @@ import {
   type TaxTreatment,
   type VatPeriod,
 } from "@haben/core";
+import { entwuerfeText } from "../../../lib/entwuerfe.ts";
+import { countDrafts, periodReported } from "../buchhaltung/index.ts";
 import { kleinunternehmerForMonth } from "../stammdaten/index.ts";
 import { entnahmeQuellen } from "./entnahme-quellen.ts";
 import { vorsteuerAusBelegen } from "./vorsteuer-belege.ts";
@@ -211,7 +214,7 @@ export interface PreflightIssue {
   tone: "warn" | "info";
   text: string;
   /** Wohin der Hinweis führt; die gefilterte Liste dazu liefert vorpruefungZiel (lib/vorpruefung-ziel.ts) */
-  link: "/bank" | "/belege" | "/rechnungen" | "/rechnungen/wiederkehrend" | "/dauerbelege" | "/konten" | "/buchungen";
+  link: "/bank" | "/belege" | "/rechnungen" | "/rechnungen/wiederkehrend" | "/dauerbelege" | "/konten" | "/buchungen" | "/buchungen/entwuerfe";
   /** Nur bei `/bank`: offene Umsätze dieser Richtung im Zeitraum */
   bewegung?: "zugang" | "abgang";
   /** Nur bei `/bank`: das eine Konto, um das es geht */
@@ -261,6 +264,11 @@ export async function preflight(period: VatPeriod, figures: VatFigures, meldung 
   if (offen.rechnungsentwuerfe > 0) {
     const n = offen.rechnungsentwuerfe;
     issues.push({ tone: "info", text: `${n} ${n === 1 ? "Rechnungsentwurf" : "Rechnungsentwürfe"} mit Datum im Zeitraum.`, link: "/rechnungen" });
+  }
+  // Entwürfe manueller Buchungen (#4681); in einen gemeldeten Zeitraum gehören sie nicht mehr
+  const entwuerfe = await countDrafts(db, { von: start, bis: addDays(end, -1) });
+  if (entwuerfe > 0 && !(await periodReported(db, start))) {
+    issues.push({ tone: "info", text: `${entwuerfeText(entwuerfe)} unter Buchungen mit Datum im Zeitraum.`, link: "/buchungen/entwuerfe" });
   }
 
   if (meldung && figures.steuerfrei !== 0) {

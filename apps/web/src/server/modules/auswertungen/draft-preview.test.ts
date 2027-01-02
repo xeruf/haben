@@ -131,6 +131,21 @@ describe.skipIf(!testDatabaseUrl)("Vorschau der Entwürfe (Postgres)", () => {
     ]);
   });
 
+  it("vor der Voranmeldung nennt die Vorprüfung Entwürfe mit Datum im Zeitraum, nach der Abgabe nicht mehr", async () => {
+    await firma("SKR03", "ist", "einzelunternehmen");
+    for (const date of ["2026-08-31", "2026-09-01", "2026-09-30", "2026-10-01"])
+      await buchhaltung.saveDraft(actor, { kind: "umbuchung", ...buchung(date, "Porto", "4910", "1890", 100) });
+    const hinweise = async (month: number) => {
+      const period = { year: 2026, month };
+      return (await umsatzsteuer.preflight(period, await umsatzsteuer.computeVatFigures(period))).filter((i) => i.link === "/buchungen/entwuerfe");
+    };
+    expect(await hinweise(9)).toEqual([{ tone: "info", text: "2 Entwürfe unter Buchungen mit Datum im Zeitraum.", link: "/buchungen/entwuerfe" }]);
+    expect(await hinweise(43)).toMatchObject([{ text: "3 Entwürfe unter Buchungen mit Datum im Zeitraum." }]);
+    expect(await hinweise(7)).toEqual([]);
+    await sql`insert into vat_returns (year, month, status, source, sent_at, locked_at) values (2026, 9, 'sent', 'manuell', now(), now())`;
+    expect(await hinweise(9)).toEqual([]);
+  });
+
   it("ohne buchbaren Entwurf gibt es keine Wirkung", async () => {
     await firma("SKR03", "ist", "einzelunternehmen");
     await buchhaltung.saveDraft(actor, {

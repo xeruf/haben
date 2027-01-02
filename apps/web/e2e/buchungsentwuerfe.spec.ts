@@ -62,6 +62,11 @@ test("Entwürfe: unvollständig speichern, öffnen und ergänzen, alle oder kein
   await expect(entwurf(page, ERSTER)).toBeVisible();
   await expect(entwurf(page, ZWEITER)).toBeVisible();
 
+  // Vor der Voranmeldung des Monats steht, was noch Entwurf ist
+  await gehe(page, `/umsatzsteuer/${day(0).slice(0, 7)}`);
+  const hinweis = page.getByRole("status").filter({ hasText: "2 Entwürfe unter Buchungen mit Datum im Zeitraum." });
+  await expect(hinweis.getByRole("link", { name: "Zu den Entwürfen" })).toHaveAttribute("href", ENTWUERFE);
+
   await gehe(page, "/buchungen");
   await page.getByRole("link", { name: "2 Entwürfe" }).click();
   await entwurf(page, ZWEITER).getByRole("link", { name: ZWEITER }).click();

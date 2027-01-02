@@ -20,7 +20,9 @@ describe.skipIf(!testDatabaseUrl)("Entwürfe manueller Buchungen (Postgres)", ()
     await sql?.end();
   });
   beforeEach(async () => {
-    await leeren(sql)`truncate booking_drafts, cost_centers, year_closings, journal_lines, journal_entries, company, audit_log, audit_chain cascade`;
+    await leeren(
+      sql,
+    )`truncate booking_drafts, vat_returns, cost_centers, year_closings, journal_lines, journal_entries, company, audit_log, audit_chain cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, kontenrahmen, versteuerung, rechtsform)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'BY', 'SKR03', 'ist', 'einzelunternehmen')`;
   });
@@ -90,11 +92,13 @@ describe.skipIf(!testDatabaseUrl)("Entwürfe manueller Buchungen (Postgres)", ()
       "Entwurf „Schief“ vom 10.09.2026: Soll und Haben sind nicht gleich",
     ],
     ["auf ein gesperrtes Konto", { ...porto("Bank"), lines: [zeile("4910", 500, 0), zeile("1200", 0, 500)] }, "Entwurf „Bank“ vom 10.09.2026: "],
+    ["im gemeldeten Zeitraum", porto("Gemeldet", "2026-08-10"), "Entwurf „Gemeldet“ vom 10.08.2026: Der Zeitraum des Datums ist schon gemeldet"],
     ["im abgeschlossenen Jahr", porto("Vorjahr", "2025-12-31"), "Entwurf „Vorjahr“ vom 31.12.2025: Der Zeitraum des Datums ist schon gemeldet"],
   ];
   for (const [name, schlecht, grund] of gruende) {
     it(`bucht keinen, wenn einer scheitert, und nennt ihn: ${name}`, async () => {
       await sql`insert into year_closings (year) values (2025)`;
+      await sql`insert into vat_returns (year, month, status, source, sent_at, locked_at) values (2026, 8, 'sent', 'manuell', now(), now())`;
       const refs = [await drafts.saveDraft(actor, porto("Gut", "2026-09-01")), await drafts.saveDraft(actor, schlecht)];
       await expect(drafts.bookDrafts(actor, refs, today)).rejects.toThrow(grund);
       expect(await gebucht()).toEqual([]);
