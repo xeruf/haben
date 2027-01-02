@@ -10,7 +10,7 @@ description: >-
 Auf der Seite **Buchungen** steht der Knopf **Buchung erfassen**. Damit buchst du Soll an Haben auf frei gewählten Konten. Voranmeldung und EÜR rechnen aus dem Journal und zählen die Buchung deshalb mit.
 
 > [!WARNING]
-> Die Buchung ist sofort festgeschrieben und versiegelt wie jede andere. Korrigieren kannst du sie nur per [Storno](#stornieren).
+> Mit **Buchen** ist die Buchung sofort festgeschrieben und versiegelt wie jede andere. Korrigieren kannst du sie nur per [Storno](#stornieren).
 
 ## So gehst du vor
 
@@ -21,6 +21,16 @@ Auf der Seite **Buchungen** steht der Knopf **Buchung erfassen**. Damit buchst d
 5. Wenn du [Kostenstellen](buchhaltung-kostenstellen.md) angelegt hast: je Zeile KOST1 und KOST2 wählen. Beides ist freiwillig. Mit demselben Konto im Soll und im Haben hängst du einen Betrag auf eine andere Kostenstelle um.
 
 Ins Kontofeld tippst du die Nummer oder einen Teil der Bezeichnung, etwa „kapital“. Das Datum darf nicht in der Zukunft und nicht vor dem 01.01.2000 liegen.
+
+## Entwürfe
+
+Bist du noch nicht sicher oder soll jemand darüberschauen, klickst du **Als Entwurf speichern**. Ein Entwurf darf unvollständig sein und lässt sich beliebig ändern oder löschen; ins Journal kommt erst das Ergebnis.
+
+Alle Entwürfe stehen unter **Buchungen › Entwürfe**, sichtbar für alle Inhaber, aber nicht für die Steuerberatung. Ein Klick auf den Buchungstext öffnet einen.
+
+- **Wirkung:** Darunter steht, was alle buchbaren Entwürfe zusammen an Ergebnis, Umsatzsteuer und Kontosalden ändern.
+- **Alle buchen** bucht alle zusammen oder keinen. Geht einer nicht, nennt Haben ihn und den Grund. Es gelten dieselben Regeln wie bei jeder manuellen Buchung.
+- **Auswertungen, Voranmeldung und Exporte** kennen Entwürfe nicht. Sind für ein Jahr noch welche offen, steht das vor dem Jahresabschluss bzw. der Jahreserklärung als Hinweis.
 
 ## Beispiele in GmbH und UG
 

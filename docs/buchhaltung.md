@@ -24,7 +24,7 @@ Haben bucht im Hintergrund selbst, sobald etwas passiert. Diese Seiten sind für
 
     Reine Meldebuchungen können nur eine Zeile ohne Betrag mit Steuerschlüssel und Bemessungsgrundlage enthalten.
 - **Aus dem Journal.** Haben rechnet die Voranmeldung und die EÜR aus dem Journal ([Wie die Kennzahlen entstehen](umsatzsteuer-kennzahlen.md#wie-die-kennzahlen-entstehen)). Ein [Abgleich](buchhaltung-abgleich.md) prüft das Journal gegen gespeicherte Daten wie Rechnungen, gesendete Anmeldungen und Kontoauszüge.
-- **Festschreibung ab Entstehung.** Eine Buchung wird im selben Schritt angelegt und festgeschrieben, in dem der Vorgang passiert. Soll muss gleich Haben sein; eine nicht festgeschriebene Buchung lehnt die Datenbank ab.
+- **Festschreibung ab Entstehung.** Eine Buchung wird im selben Schritt angelegt und festgeschrieben, in dem der Vorgang passiert. [Entwürfe](buchhaltung-manuell.md#entwürfe) manueller Buchungen liegen bis zum Buchen außerhalb des Journals. Soll muss gleich Haben sein; eine nicht festgeschriebene Buchung lehnt die Datenbank ab.
 - **Korrektur nur per Gegenbuchung.** Festgeschriebene Buchungen, Rechnungen, Belege und gesendete Voranmeldungen lassen sich nicht ändern oder löschen. Eine Rechnung wird storniert oder korrigiert, eine Zahlungszuordnung per Gegenzeile und Gegenbuchung aufgehoben, eine Voranmeldung berichtigt.
 - **Ein Kontenrahmen je Buchung.** Jede Buchung speichert den Kontenrahmen, mit dem sie entstanden ist, und das ist immer der aus den Firmendaten.
 
