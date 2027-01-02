@@ -5055,6 +5055,20 @@
       "when": 1798841612701,
       "tag": "0721_fremdrechnung_ruecknahme_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 722,
+      "version": "7",
+      "when": 1798892714631,
+      "tag": "0722_buchungsentwuerfe",
+      "breakpoints": true
+    },
+    {
+      "idx": 723,
+      "version": "7",
+      "when": 1798892720640,
+      "tag": "0723_buchungsentwuerfe_trigger",
+      "breakpoints": true
     }
   ]
 }

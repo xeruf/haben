@@ -2,6 +2,7 @@ import type {
   AufnahmeWoche,
   Uebergangskorrektur,
   Allocation,
+  FreierSteuerschluessel,
   Gesellschafterbeschluss,
   Gewinnanteil,
   KommunikationEintrag,
@@ -3767,6 +3768,44 @@ export const journalLines = pgTable(
     // Betragssuche der Schnellsuche (#617): ohne Index liest jede Eingabe, die als Betrag gilt, alle Buchungszeilen
     index("journal_lines_debit_search_idx").on(t.debit),
     index("journal_lines_credit_search_idx").on(t.credit),
+  ],
+);
+
+/** Zeile eines Entwurfs, wie sie im Formular steht: `account` ist auch eine noch nicht zugeordnete Eingabe, Beträge sind brutto */
+export interface BookingDraftLine {
+  account: string;
+  debit: Cents;
+  credit: Cents;
+  taxCode: FreierSteuerschluessel | null;
+  kost1Id: string | null;
+  kost2Id: string | null;
+}
+
+/**
+ * Entwürfe manueller Buchungen (#4681), außerhalb des Journals: Sie dürfen unvollständig sein, keine Auswertung liest sie.
+ * Beim Buchen prüft und schreibt `bookDrafts` bzw. `bookOpenedDraft`, danach ist der Entwurf gelöscht.
+ */
+export const bookingDrafts = pgTable(
+  "booking_drafts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: text("kind", { enum: ["umbuchung", "eroeffnung"] }).notNull(),
+    date: date("date", { mode: "string" }),
+    description: text("description").notNull(),
+    lines: jsonb("lines").$type<BookingDraftLine[]>().notNull(),
+    /** GbR: gewählter Gesellschafter, geprüft erst beim Buchen */
+    partnerNumber: integer("partner_number"),
+    /** Zählt mit jeder Änderung hoch; wer einen älteren Stand speichert oder bucht, wird abgelehnt */
+    version: integer("version").notNull().default(1),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: text("updated_by").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("booking_drafts_date").on(t.date),
+    check("booking_drafts_kind", sql`${t.kind} in ('umbuchung', 'eroeffnung')`),
+    check("booking_drafts_lines", sql`jsonb_typeof(${t.lines}) = 'array'`),
   ],
 );
 

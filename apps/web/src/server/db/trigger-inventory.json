@@ -1030,6 +1030,20 @@
       "function": "public.haben_reject_truncate()"
     },
     {
+      "table": "public.booking_drafts",
+      "name": "booking_drafts_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER booking_drafts_audit AFTER INSERT OR DELETE OR UPDATE ON public.booking_drafts FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.booking_drafts",
+      "name": "booking_drafts_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER booking_drafts_no_truncate BEFORE TRUNCATE ON public.booking_drafts FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
       "table": "public.business_plan_values",
       "name": "business_plan_values_audit",
       "enabled": "O",
