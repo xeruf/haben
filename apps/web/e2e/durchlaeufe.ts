@@ -275,6 +275,7 @@ export const MIT_DATEN_DATEIEN = [
   "belegliste-schnellaktionen.spec.ts",
   "belegvorschau.spec.ts",
   "bestaetigung.spec.ts",
+  "buchungsentwuerfe.spec.ts",
   "bwa.spec.ts",
   "csp.spec.ts",
   "darlehen-unterlagen.spec.ts",
