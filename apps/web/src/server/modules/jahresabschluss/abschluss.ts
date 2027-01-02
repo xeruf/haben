@@ -14,6 +14,7 @@ import { UserError } from "../../errors.ts";
 import { loadCompany, wirtschaftsjahrDerFirma } from "../stammdaten/index.ts";
 import {
   accountName,
+  countDrafts,
   ledgerRangeDerFirma,
   iabAnlagenUeberleitungen,
   afaNichtMehrBuchbar,
@@ -22,6 +23,7 @@ import {
   saldenliste,
 } from "../buchhaltung/index.ts";
 import { afaPlanFehlerText } from "../../../lib/offene-afa.ts";
+import { entwuerfeHinweis } from "../../../lib/entwuerfe.ts";
 import { inVorlageSql } from "../../db/vorlagegrundlage.ts";
 import { lohnAbschlussHinweise } from "./abschluss-lohn.ts";
 
@@ -40,6 +42,8 @@ export interface AbschlussHinweis {
   text: string;
   /** Fehlende AfA oder Privatnutzung: Der Abschluss kann sie unter Umständen mitbuchen (AbschlussAfaStand, #3545) */
   afa?: true;
+  /** Offene Entwürfe manueller Buchungen (#4681): Die Seite führt zu ihnen */
+  entwuerfe?: true;
 }
 
 export interface JahresabschlussStatus {
@@ -86,6 +90,8 @@ async function openWork(year: number, wj: Wirtschaftsjahr, q: Db | Tx, land: Bun
       text: `${unbooked === 1 ? "Ein Beleg" : `${unbooked} Belege`} mit Datum in ${year} ${unbooked === 1 ? "ist" : "sind"} noch nicht gebucht.`,
     });
   }
+  const entwuerfe = entwuerfeHinweis(await countDrafts(q, wj), year);
+  if (entwuerfe) issues.push({ tone: "hinweis", text: entwuerfe, entwuerfe: true });
   issues.push(...(await lohnAbschlussHinweise(wj, land, q)));
   return issues;
 }
